@@ -22,6 +22,7 @@ COMMANDS = {
     "sync_files": ("env_builder.cli.sync_files", "設定ファイルを src から dst へ仲介転送する"),
     "sync_tree": ("env_builder.cli.sync_tree", "ディレクトリを src から dst へ仲介転送する"),
     "container": ("env_builder.cli.container", "コンテナを解析し、image 移送計画と run 候補を出力する"),
+    "gate": ("env_builder.cli.gate", "実行形式を固定し、read のみ自動承認できる形で他コマンドを呼ぶ"),
 }
 
 
