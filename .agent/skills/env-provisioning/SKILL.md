@@ -87,8 +87,9 @@ allowed-tools: [Bash, Read, Edit, Grep, Glob]
 - 複数 `dst` がある場合の適用順序（例: DB/共有基盤 → アプリ）。
 - 要承認操作（破壊的操作、コンテナ image 移送、`--force` 上書き等）の明示確認。
 
-※通常の `dst` 構築（承認済みの範囲の適用や再ビルド）は確認待ちで止まらずに進めるが、
-道筋が変わる分岐点では必ず合意を取る。
+※初回の構成適用、複数参照元間の競合解決、環境固有値の置換、または道筋が変わる分岐点
+（Plan B への切り替えや破壊的操作）では Phase 3 で必ず合意を取る。一方で、すでに合意済みの範囲での
+再適用・再ビルド・追加検証は確認待ちで止まらずに進める。
 
 ---
 
@@ -133,8 +134,8 @@ allowed-tools: [Bash, Read, Edit, Grep, Glob]
 
 - sudo / su は使わない。root が要る操作は root ログイン定義を使う。
 - 参照元（Read-Only 分類ターゲット）は書き込み禁止。OSS アーカイブは恒久保存しない。
-- `remote_exec` によるアドホック直接変更は禁止し、必ず `desired_state` 経由で適用する。
-  （詳細は `.agent/rules/operation-safety.md`）
+- `remote_exec` によるアドホック直接変更は禁止し、必ず `desired_state` 経由で適用する
+  （事前退避・ロールバックのファイル操作、または明示合意済み操作を除く。詳細は `.agent/rules/operation-safety.md`）。
 
 ## 参照
 

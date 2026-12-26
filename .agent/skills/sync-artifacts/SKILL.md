@@ -1,7 +1,7 @@
 ---
 name: sync-artifacts
 description: src から不足するファイル/ディレクトリを専用作業領域経由で dst へ中継配置する
-allowed-tools: [Bash, Read]
+allowed-tools: [Bash, Read, Edit, Write]
 ---
 
 # ファイル / ツリーの中継配置
