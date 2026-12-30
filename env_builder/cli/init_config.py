@@ -18,12 +18,26 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
+from datetime import datetime
+from pathlib import Path
 from typing import Optional, Sequence
 
 from env_builder.cli._common import add_project_argument
 from env_builder.core.config import INVENTORY_DIR
 from env_builder.core.project import ProjectRegistry
+
+
+def _unique_backup_path(target: Path) -> Path:
+    """既存ファイルを上書きしないタイムスタンプ付き退避パスを返す。"""
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    candidate = target.with_name(f"{target.name}.bak.{stamp}")
+    seq = 1
+    while candidate.exists():
+        candidate = target.with_name(f"{target.name}.bak.{stamp}_{seq}")
+        seq += 1
+    return candidate
 
 
 def _mappings(profile):
@@ -41,20 +55,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--force-credentials",
         action="store_true",
-        help="既存の set_env.bat を上書きする（上書き前に set_env.bat.bak へ退避）",
+        help="既存の set_env.bat を上書きする（上書き前にタイムスタンプ付きで退避）",
     )
     args = parser.parse_args(argv)
 
     profile = ProjectRegistry().resolve(args.project, allow_missing=args.project is not None)
+    mappings = _mappings(profile)
+    missing = [sample.name for sample, _, _ in mappings if not sample.exists()]
+    if missing:
+        for name in missing:
+            print(f"[error] テンプレートが見つかりません: {name}")
+        return 1
+
     if args.project is not None:
         profile.root_dir.mkdir(parents=True, exist_ok=True)
 
     created = 0
     created_env = False
-    for sample, target, is_credential in _mappings(profile):
-        if not sample.exists():
-            print(f"[skip] テンプレートが見つかりません: {sample.name}")
-            continue
+    for sample, target, is_credential in mappings:
         overwrite = args.force_credentials if is_credential else args.force
         if target.exists() and not overwrite:
             hint = "--force-credentials" if is_credential else "--force"
@@ -62,8 +80,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists() and is_credential:
-            backup = target.with_name(target.name + ".bak")
+            backup = _unique_backup_path(target)
             shutil.copyfile(target, backup)
+            if os.name != "nt":
+                os.chmod(backup, 0o600)
             print(f"[bak]  退避: {backup.name}")
         shutil.copyfile(sample, target)
         print(f"[ok]   生成: {target.name}")
@@ -76,10 +96,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "\nパスワードは password_env で指定した環境変数へ設定します。"
         )
     if created_env:
-        print(
-            "build_env\\set_env.bat に認証情報を記入し、"
-            "実行前に `call build_env\\set_env.bat` で環境変数へ読み込んでください。"
-        )
+        env_path = profile.build_env_dir / "set_env.bat"
+        print(f"{env_path} に認証情報を記入し、実行前に `call {env_path}` で環境変数へ読み込んでください。")
     return 0
 
 

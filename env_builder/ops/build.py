@@ -48,7 +48,7 @@ def env_prefix(env: Mapping[str, object]) -> str:
 
     変数名は検証し、値はリテラルとしてクォートする（シェル展開はしない）。
     """
-    return "".join(f"export {validate_env_name(key)}={shlex.quote(str(value))}; " for key, value in env.items())
+    return "".join(f"export {validate_env_name(key)}={shlex.quote(str(value))} && " for key, value in env.items())
 
 
 def step_command(workdir: str, prefix: str, cmd: str) -> str:
@@ -56,8 +56,9 @@ def step_command(workdir: str, prefix: str, cmd: str) -> str:
 
     workdir はクォートする（先頭の `~` はホームディレクトリ）。cmd は desired_state が定義する
     ビルド手順そのものなので、シェルコマンドとして渡し、クォートしない。
+    `&&` と `;` の優先順位差で cd 失敗後に cmd が実行されるのを防ぐため、`{ ... }` で囲む。
     """
-    return f"cd -- {quote_remote_path(workdir)} && {prefix}{cmd}"
+    return f"cd -- {quote_remote_path(workdir)} && {{\n{prefix}{cmd}\n}}"
 
 
 def validate_build_target(workdir: str, env: Mapping[str, object]) -> str:

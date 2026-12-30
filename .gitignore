@@ -233,21 +233,29 @@ __marimo__/
 # 機密情報を含む設定の実体ファイルは除外する。
 # ホスト名・ユーザー名・パスワード・鍵などは実体ファイルに閉じ込める。
 inventory/servers.json
-inventory/*.local.json
+*.local.json
+set_env.bat
+set_env.bat.*
+.env.*
 
 # desired_state 配下は内部情報（あるべき状態の実体）を含むため丸ごと除外する。
 desired_state/
 
 # sample ファイルは原則コミットしない（build 用ディレクトリ側の機密 sample を想定）。
 *.sample.json
-# ただし inventory の接続定義テンプレートは機密を含まないプレースホルダのため追跡する。
-# 新規参加者が init_config.py で servers.json を生成できるようにするため。
+# ただし inventory の接続定義・認証テンプレートは機密を含まないプレースホルダのため追跡する。
+# 新規参加者が init_config.py で servers.json / set_env.bat を生成できるようにするため。
 !inventory/servers.sample.json
+!inventory/set_env.sample.bat
 
-# 秘密鍵・認証情報
+# 秘密鍵・認証情報・known_hosts
 *.pem
 *.key
 *.ppk
+id_rsa
+id_ed25519
+id_ecdsa
+env_builder_known_hosts
 secrets/
 .secrets/
 

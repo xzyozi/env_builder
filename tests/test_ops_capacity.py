@@ -63,8 +63,15 @@ def logger() -> logging.Logger:
 def test_measure_command_quotes_each_path_and_ends_options() -> None:
     command = measure_command(["/opt/a b", "/opt/c; reboot"])
 
-    assert command == "du -sbc -- '/opt/a b' '/opt/c; reboot'"
-    assert shlex.split(command) == ["du", "-sbc", "--", "/opt/a b", "/opt/c; reboot"]
+    assert command == "LC_ALL=C du -sbLc -- '/opt/a b' '/opt/c; reboot'"
+    assert shlex.split(command) == ["LC_ALL=C", "du", "-sbLc", "--", "/opt/a b", "/opt/c; reboot"]
+
+
+def test_measure_command_rejects_empty_paths() -> None:
+    with pytest.raises(ValueError):
+        measure_command([])
+    with pytest.raises(ValueError):
+        measure_command([""])
 
 
 def test_available_command_quotes_path_and_walks_up_to_an_existing_parent() -> None:
@@ -73,6 +80,14 @@ def test_available_command_quotes_path_and_walks_up_to_an_existing_parent() -> N
     assert command.startswith("p='/opt/new dir; reboot'; ")
     assert 'while [ ! -e "$p" ]; do p=$(dirname -- "$p"); done' in command
     assert command.endswith('LC_ALL=C df -Pk -- "$p"')
+
+
+def test_available_command_expands_tilde_and_rejects_empty_path() -> None:
+    assert available_command("~/app").startswith('p="$HOME"/app; ')
+    with pytest.raises(ValueError):
+        available_command("")
+    with pytest.raises(ValueError):
+        available_command("   ")
 
 
 @pytest.mark.parametrize("command", [measure_command(["/opt/x"]), available_command("/opt/x")])
@@ -149,7 +164,7 @@ def test_measure_source_returns_the_total(logger: logging.Logger) -> None:
     runner = FakeRunner(lambda command: SSHResult(0, "10\t/opt/a\n4096\ttotal\n", ""))
 
     assert measure_source(runner, ["/opt/a"], timeout=30, logger=logger) == 4096
-    assert runner.commands == ["du -sbc -- /opt/a"]
+    assert runner.commands == ["LC_ALL=C du -sbLc -- /opt/a"]
 
 
 def test_measure_source_fails_when_du_fails_so_size_is_never_underestimated(

@@ -97,8 +97,8 @@ def test_run_build_main_returns_zero_when_every_step_succeeds(
 
     assert FakeSSHSession.opened == ["dst"]
     assert FakeSSHSession.commands == [
-        "cd -- /home/build/src && ./configure",
-        "cd -- /home/build/src && make",
+        "cd -- /home/build/src && {\n./configure\n}",
+        "cd -- /home/build/src && {\nmake\n}",
     ]
 
 
@@ -170,7 +170,7 @@ def test_run_build_main_selects_target_by_name(project_dir: Path, monkeypatch: p
 
     assert run_build.main(["--project", PROJECT, "--target", "second"]) == 0
 
-    assert FakeSSHSession.commands == ["cd -- /b && two"]
+    assert FakeSSHSession.commands == ["cd -- /b && {\ntwo\n}"]
 
 
 def test_run_build_main_returns_one_for_unknown_target(
