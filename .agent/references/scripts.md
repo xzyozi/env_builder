@@ -30,20 +30,21 @@ uv run python scripts/run_build.py --project project-a --target main
 `AGENTS.md`／`.agent/`を明示的に読み込む。適用範囲と安全規則は
 `.agent/rules/project-management.md`を参照する。
 
-## 初期設定Agent
+## 初期設定フェーズ・初期設定サブエージェント
 
-ツール非依存の手順は `.agent/skills/project-initialization/SKILL.md` にある。全ツールでこれを
-読んで初期設定の壁打ちを開始する。Kiro では追加で、Agent 一覧から
-`.kiro/agents/project-initializer.md` を選んで開始することもできる。
+ツール非依存の手順は `.agent/skills/project-initialization/SKILL.md` にある。基本は親エージェントが
+一気通貫フローの初期フェーズとしてこれを読んで進める。Kiro では、初期壁打ちだけを独立して
+切り出したい場合に Agent 一覧から `.kiro/agents/project-initializer.md`（サブエージェント）を
+選んで開始することもできる。
 
-初期設定Agentの責務は、legacy/projectの選択、project ID・設定ルート・接続対象の確認、
-生成計画の提示、明示承認後の `init_config.py` 呼び出し、初期化後の引き渡しである。
+初期設定担当の責務は、legacy/projectの選択、project ID・設定ルート・接続対象の確認、
+生成計画の提示、明示承認後の `init_config.py` 呼び出し、および次フェーズへの引き渡しである。
 `init_config.py` はサンプルから実体をコピーする機械的処理、`ProjectRegistry` はID検証と
 profile解決を担当する。Agentはこれらの処理を再実装しない。
 
-初期設定Agentは、既存ファイルを既定で上書きせず、`--force` を自動選択しない。また、
-初期化後のSSH疎通、src調査、build、パッケージ導入、ファイル転送、リモート変更は
-自動開始せず、別承認後に対応する。
+初期設定時は既存ファイルを既定で上書きせず、`--force` を自動選択しない。また、初期化完了後は
+利用者の実値記入を確認し、別承認を得た上で親エージェントの一気通貫フロー（疎通確認・
+環境整備 `env-provisioning`）へ進める。
 
 ## スクリプト vs エージェントの境界
 
@@ -87,14 +88,14 @@ OSによる `/tmp` の定期削除は、強制終了時に残った領域へのf
 - **読み取り専用**。昇格しない。エージェントは NG が出たターゲットについて、認証・到達性・
   proxy_jump のどれが原因かを切り分ける。
 
-## probe_src.py — src の現状収集
+## probe_src.py — 参照元（src / src2 等）の現状収集
 
-- **用途**: src の現状（`os-release` / `uname` / `rpm -qa` / `dnf repolist`）を収集し、
-  `build_env/src_snapshot/<target>/` に保存する。「src では何が入っているか」を dst で
-  再現する際の参照材料。
-- **主な引数**: `--target src`。
-- **読み取り専用**。エージェントは収集結果を読み、dst に不足しているパッケージ/バージョンを
-  判断して次の手（apply_packages や sync）につなげる。
+- **用途**: 参照元の現状（`os-release` / `uname` / `rpm -qa` / `dnf repolist`）を収集し、
+  `build_env/src_snapshot/<target>/` に保存する。「参照元では何が入っているか」を dst で
+  再現する際の参照材料。複数参照元がある場合はターゲットごとに順次実行する。
+- **主な引数**: `--target <key>`（例: `src`, `src2`）。
+- **読み取り専用**。エージェントは収集結果を読み（複数参照元があれば差分マージ）、dst に
+  不足しているパッケージ/バージョンを判断して `desired_state` 更新（apply_packages や sync）につなげる。
 
 ## remote_exec.py — 単発コマンド実行（調査の主力）
 
@@ -226,13 +227,13 @@ OSによる `/tmp` の定期削除は、強制終了時に残った領域へのf
 
 ---
 
-## 典型的な作業ループ（詳細は skills/env-provisioning）
+## 典型的な作業ループ（5フェーズ制御サイクル。詳細は skills/env-provisioning）
 
-1. `check_connectivity.py` で疎通を確認する。
-2. `probe_src.py` で src の現状を収集する。
-3. `run_build.py`（または対象作業）を実行し、失敗ログを読む。
-4. 不足を判断し、`sync_tree.py` / `sync_files.py` / `apply_packages.py` で環境を整える。
-5. 再実行して通るまで 3〜4 を繰り返す。
+1. `check_connectivity.py` で疎通を確認し、参照元（Read-Only）と構築先（Writable）を分類する。
+2. `probe_src.py`（および `remote_exec.py` 読み取り）で複数参照元（`src` / `src2` 等）の現状を収集する。
+3. 差分統合と固有値変換計画を整理して `desired_state/` を更新し、事前退避先や競合点の合意を取る。
+4. 既存ファイル変更前に `cp -a` 等で事前退避を実行した上で、`apply_packages.py` / `sync_*` / `run_build.py` を順次適用する。
+5. ログ・終了コード・`manifest.json` を自己解釈し、動作確認する（異常時は即座に事前退避からロールバックし、必要に応じて Plan B を壁打ちする）。
 
 
 ## container.py — コンテナ解析・image移送計画

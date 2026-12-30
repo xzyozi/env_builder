@@ -37,7 +37,8 @@ uv run python scripts/remote_exec.py --target <key> --save -- "<command>"
 1. 「何が分かれば次の一手が決まるか」を先に決めてからコマンドを組む。
 2. まず読み取り系（`ls` / `cat` / `rpm -q` / `find` / `ldd`）で状況を確定する。
 3. 状態を変える操作は `remote_exec` でアドホックに直接叩かず、必ず `desired_state/` を更新した上で
-   専用スクリプト（`apply_packages` / `sync_tree` / `sync_files` / `run_build`）経由で行う。
+   専用スクリプト（`apply_packages` / `sync_tree` / `sync_files` / `run_build`）経由で行う
+   （事前退避・ロールバックのファイル操作、または明示合意済み操作を除く）。
 4. 終了コードだけでなく stdout/stderr の中身を読む。想定と違う出力は原因未確定として扱い、
    推測で先に進めない。
 
