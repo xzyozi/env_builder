@@ -59,7 +59,7 @@ def install_fakes(monkeypatch: pytest.MonkeyPatch, module: Any, tmp_path: Path, 
 
         def run(self, command: str, timeout: int = 600, *, on_output: Optional[OutputCallback] = None) -> SSHResult:
             recorder.commands.append((self.key, command))
-            if command.startswith("du "):
+            if command.startswith("LC_ALL=C du "):
                 if recorder.src_bytes is None:
                     return SSHResult(1, "", "du: boom\n")
                 return SSHResult(0, f"{recorder.src_bytes}\ttotal\n", "")
@@ -143,7 +143,7 @@ def test_sync_tree_capacity_check_only_reads(monkeypatch: pytest.MonkeyPatch, tm
     run_sync_tree(monkeypatch, tmp_path, recorder)
 
     for _, command in recorder.commands:
-        assert command.startswith("du ") or "df -Pk" in command
+        assert command.startswith("LC_ALL=C du ") or "df -Pk" in command
         assert "rm " not in command and "mv " not in command and "mkdir" not in command
 
 

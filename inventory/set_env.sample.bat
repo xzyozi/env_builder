@@ -12,6 +12,7 @@ rem --- SSH (names must match password_env in inventory\servers.json) ---
 rem set "ENVB_GATEWAY_PASSWORD=<PASSWORD>"
 rem set "ENVB_ANMHOST_PASSWORD=<PASSWORD>"
 rem set "ENVB_SRC_PASSWORD=<PASSWORD>"
+rem set "ENVB_SRC_ROOT_PASSWORD=<PASSWORD>"
 rem set "ENVB_DST_PASSWORD=<PASSWORD>"
 rem set "ENVB_DST_ROOT_PASSWORD=<PASSWORD>"
 

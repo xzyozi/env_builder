@@ -123,7 +123,7 @@ def test_has_build_error_ignores_ordinary_warnings() -> None:
 
 
 def test_validate_build_target_returns_export_prefix() -> None:
-    assert validate_build_target("/home/build", {"VERSION_MNG": "/opt/x"}) == "export VERSION_MNG=/opt/x; "
+    assert validate_build_target("/home/build", {"VERSION_MNG": "/opt/x"}) == "export VERSION_MNG=/opt/x && "
 
 
 def test_validate_build_target_accepts_empty_env() -> None:
@@ -146,8 +146,23 @@ def test_env_prefix_and_step_command_compose_into_one_remote_command() -> None:
     prefix = env_prefix({"CC": "gcc -O2"})
 
     assert (
-        step_command("/home/build/src", prefix, "make -j4") == "cd -- /home/build/src && export CC='gcc -O2'; make -j4"
+        step_command("/home/build/src", prefix, "make -j4")
+        == "cd -- /home/build/src && {\nexport CC='gcc -O2' && make -j4\n}"
     )
+
+
+def test_step_command_does_not_run_command_when_cd_fails(tmp_path: Path) -> None:
+    import subprocess
+
+    marker = tmp_path / "should-not-exist"
+    missing_dir = tmp_path / "no-such-dir"
+    prefix = env_prefix({"FOO": "bar"})
+    command = step_command(str(missing_dir), prefix, f"echo bad > {marker}; true")
+
+    result = subprocess.run(["sh", "-c", command], cwd=tmp_path, capture_output=True, text=True, check=False)
+
+    assert result.returncode != 0
+    assert not marker.exists()
 
 
 # --- 実行 -----------------------------------------------------------------------
@@ -163,8 +178,8 @@ def test_all_steps_succeed(tmp_path: Path, logger: logging.Logger) -> None:
     assert outcome.steps_run == 2
     assert not outcome.interrupted and not outcome.timed_out
     assert runner.commands == [
-        "cd -- /home/build/src && ./configure",
-        "cd -- /home/build/src && make",
+        "cd -- /home/build/src && {\n./configure\n}",
+        "cd -- /home/build/src && {\nmake\n}",
     ]
     assert (tmp_path / "step01.stdout.log").read_text(encoding="utf-8") == "configured\n"
     assert (tmp_path / "step02.stdout.log").read_text(encoding="utf-8") == "built\n"
@@ -190,11 +205,11 @@ def test_timeout_can_be_overridden(tmp_path: Path, logger: logging.Logger) -> No
 def test_environment_prefix_is_applied_to_every_step(tmp_path: Path, logger: logging.Logger) -> None:
     runner = FakeRunner([_ok(), _ok()])
 
-    _run(runner, tmp_path, logger, ["a", "b"], prefix="export A=1; ")
+    _run(runner, tmp_path, logger, ["a", "b"], prefix="export A=1 && ")
 
     assert runner.commands == [
-        "cd -- /home/build/src && export A=1; a",
-        "cd -- /home/build/src && export A=1; b",
+        "cd -- /home/build/src && {\nexport A=1 && a\n}",
+        "cd -- /home/build/src && {\nexport A=1 && b\n}",
     ]
 
 
@@ -334,4 +349,4 @@ def test_hostile_workdir_cannot_inject_a_command(tmp_path: Path, logger: logging
 
     _run(runner, tmp_path, logger, ["make"], workdir="/opt/a; touch /tmp/pwned")
 
-    assert runner.commands == ["cd -- '/opt/a; touch /tmp/pwned' && make"]
+    assert runner.commands == ["cd -- '/opt/a; touch /tmp/pwned' && {\nmake\n}"]

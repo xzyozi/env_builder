@@ -16,24 +16,30 @@ from __future__ import annotations
 import logging
 import posixpath
 import re
-import shlex
 from typing import List, Optional, Sequence
 
+from env_builder.core.shell import quote_remote_path
 from env_builder.ops.session import CommandRunner
 
 # 転送データのサイズに加える余裕（1 GiB）。
 RESERVE_BYTES = 1024**3
 
-# `du -sbc` の末尾行（"<bytes>\ttotal"）。パス名が "total" でも誤読しないよう、最後の一致を使う。
+# `du -sbLc` の末尾行（"<bytes>\ttotal"）。パス名が "total" でも誤読しないよう、最後の一致を使う。
 _DU_TOTAL = re.compile(r"^(\d+)\s+total\s*$", re.MULTILINE)
 # `df -Pk` のデータ行（総ブロック・使用・空き・使用率）。ファイルシステム名に空白があっても読める。
 _DF_ROW = re.compile(r"\s(\d+)\s+(\d+)\s+(\d+)\s+(\d+)%\s+\S")
 
 
 def measure_command(paths: Sequence[str]) -> str:
-    """対象パスの合計バイト数を測るコマンドを組み立てる（読み取り専用。パスはクォートする）。"""
-    quoted = " ".join(shlex.quote(path) for path in paths)
-    return f"du -sbc -- {quoted}"
+    """対象パスの合計バイト数を測るコマンドを組み立てる（読み取り専用。パスはクォートする）。
+
+    ロケール依存の「合計」出力を避けるため `LC_ALL=C` を付け、シンボリックリンクの実体サイズを
+    含めるため `-L` を付ける（`sftp.get` がリンク先の実体を転送するため）。
+    """
+    if not paths:
+        raise ValueError("測定対象パスが空です。")
+    quoted = " ".join(quote_remote_path(path) for path in paths)
+    return f"LC_ALL=C du -sbLc -- {quoted}"
 
 
 def available_command(path: str) -> str:
@@ -42,7 +48,9 @@ def available_command(path: str) -> str:
     配置先がまだ存在しない場合（展開時に作られる）は、存在する最も近い親ディレクトリの
     ファイルシステムを調べる。
     """
-    return f'p={shlex.quote(path)}; while [ ! -e "$p" ]; do p=$(dirname -- "$p"); done; LC_ALL=C df -Pk -- "$p"'
+    if not path or not path.strip():
+        raise ValueError("配置先パスが空です。")
+    return f'p={quote_remote_path(path)}; while [ ! -e "$p" ]; do p=$(dirname -- "$p"); done; LC_ALL=C df -Pk -- "$p"'
 
 
 def parse_du_total(output: str) -> Optional[int]:

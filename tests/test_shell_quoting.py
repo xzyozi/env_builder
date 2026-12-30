@@ -151,15 +151,15 @@ def test_quote_remote_path_rejects_empty_and_nul(path: str) -> None:
 def test_env_prefix_exports_values_as_literals() -> None:
     prefix = env_prefix({"VERSION_MNG": "/opt/mel/modern/lib64/version_mng"})
 
-    assert prefix == "export VERSION_MNG=/opt/mel/modern/lib64/version_mng; "
+    assert prefix == "export VERSION_MNG=/opt/mel/modern/lib64/version_mng && "
 
 
 @pytest.mark.parametrize("hostile", HOSTILE_VALUES)
 def test_env_prefix_keeps_hostile_value_as_single_literal(hostile: str) -> None:
     prefix = env_prefix({"FOO": hostile})
-    # 末尾の `; ` は意図した区切り。これを取り除いた `export FOO=<値>` が、ちょうど 2 つの引数になる。
-    assert prefix.endswith("; ")
-    tokens = shlex.split(prefix[: -len("; ")])
+    # 末尾の ` && ` は意図した区切り。これを取り除いた `export FOO=<値>` が、ちょうど 2 つの引数になる。
+    assert prefix.endswith(" && ")
+    tokens = shlex.split(prefix[: -len(" && ")])
 
     # 値の中の `;` や `$()` や改行が、別のコマンドや展開にならず、値の一部として残る
     assert tokens == ["export", f"FOO={hostile}"]
@@ -168,19 +168,19 @@ def test_env_prefix_keeps_hostile_value_as_single_literal(hostile: str) -> None:
 def test_env_prefix_chains_multiple_variables_as_separate_export_commands() -> None:
     prefix = env_prefix({"A": "1; touch /tmp/pwned", "B": "2"})
 
-    # posix=True の shlex は `;` を単語の一部にしてしまうため、punctuation_chars で演算子として分解する。
-    lexer = shlex.shlex(prefix, posix=True, punctuation_chars=";")
+    # posix=True の shlex は演算子を単語の一部にしてしまうため、punctuation_chars で演算子として分解する。
+    lexer = shlex.shlex(prefix, posix=True, punctuation_chars=";&")
     lexer.whitespace_split = True
     tokens = list(lexer)
 
-    # 区切りの `;` は 2 つ（各 export の後ろ）だけで、値の中の `;` は演算子にならない
-    assert tokens == ["export", "A=1; touch /tmp/pwned", ";", "export", "B=2", ";"]
+    # 区切りの `&&` は 2 つ（各 export の後ろ）だけで、値の中の `;` は演算子にならない
+    assert tokens == ["export", "A=1; touch /tmp/pwned", "&&", "export", "B=2", "&&"]
 
 
 def test_env_prefix_does_not_expand_shell_variables_in_values() -> None:
     prefix = env_prefix({"P": "$HOME/x"})
 
-    assert prefix == "export P='$HOME/x'; "
+    assert prefix == "export P='$HOME/x' && "
 
 
 @pytest.mark.parametrize("bad_name", ["A-B", "A B", "A=B", "A;B", "1A", "", "A$(x)"])
@@ -190,23 +190,23 @@ def test_env_prefix_rejects_invalid_variable_names(bad_name: str) -> None:
 
 
 def test_step_command_quotes_workdir_and_keeps_build_command_as_shell() -> None:
-    command = step_command("/home/seigyo/neo_app/src", "export A=1; ", "make clean && make -j4")
+    command = step_command("/home/seigyo/neo_app/src", "export A=1 && ", "make clean && make -j4")
 
-    assert command == "cd -- /home/seigyo/neo_app/src && export A=1; make clean && make -j4"
+    assert command == "cd -- /home/seigyo/neo_app/src && {\nexport A=1 && make clean && make -j4\n}"
 
 
 def test_step_command_does_not_quote_the_build_command() -> None:
     # ビルド手順は desired_state が定義するシェルコマンドそのもの（演算子を含んでよい）
     command = step_command("/opt/x", "", "./configure && make; make install")
 
-    assert command.endswith("./configure && make; make install")
+    assert command.endswith("{\n./configure && make; make install\n}")
 
 
 @pytest.mark.parametrize("hostile", HOSTILE_VALUES)
 def test_step_command_keeps_hostile_workdir_as_single_argument(hostile: str) -> None:
     workdir = "/opt/" + hostile
     command = step_command(workdir, "", "true")
-    head = command.split(" && true")[0]
+    head = command.split(" && {\ntrue\n}")[0]
     tokens = shlex.split(head)
 
     assert tokens[:2] == ["cd", "--"]
@@ -217,7 +217,7 @@ def test_step_command_keeps_hostile_workdir_as_single_argument(hostile: str) -> 
 def test_step_command_expands_tilde_workdir_through_home() -> None:
     command = step_command("~/neo_app/src", "", "make")
 
-    assert command == 'cd -- "$HOME"/neo_app/src && make'
+    assert command == 'cd -- "$HOME"/neo_app/src && {\nmake\n}'
 
 
 def test_step_command_rejects_empty_workdir() -> None:
